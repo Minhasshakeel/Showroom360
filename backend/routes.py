@@ -59,14 +59,14 @@ def list_vehicles():
     return jsonify([vehicle_json(v) for v in rows])
 
 def vehicle_json(v):
-    return {'id':v.id,'stock_number':v.stock_number,'make':v.make,'model':v.model,'year':v.year,'variant':v.variant,'registration_number':v.registration_number,'color':v.color,'mileage_km':v.mileage_km,'purchase_price':float(v.purchase_price or 0),'asking_price':float(v.asking_price or 0),'status':v.status,'notes':v.notes}
+    return {'id':v.id,'stock_number':v.stock_number,'make':v.make,'model':v.model,'year':v.year,'vehicle_condition':v.vehicle_condition,'variant':v.variant,'registration_number':v.registration_number,'color':v.color,'mileage_km':v.mileage_km,'purchase_price':float(v.purchase_price or 0),'asking_price':float(v.asking_price or 0),'status':v.status,'notes':v.notes}
 
 @api.post('/vehicles')
 @jwt_required()
 def create_vehicle():
     d=request.get_json(silent=True) or {}
     if not d.get('stock_number') or not d.get('make') or not d.get('model'): return error('Stock number, make and model are required.')
-    v=Vehicle(showroom_id=current_user().showroom_id, **{k:d.get(k) for k in ['stock_number','make','model','year','variant','registration_number','color','mileage_km','purchase_price','asking_price','status','notes'] if k in d})
+    v=Vehicle(showroom_id=current_user().showroom_id, **{k:d.get(k) for k in ['stock_number','make','model','year','vehicle_condition','variant','registration_number','color','mileage_km','purchase_price','asking_price','status','notes'] if k in d})
     db.session.add(v)
     try: db.session.commit()
     except Exception: db.session.rollback(); return error('Could not save vehicle. Check duplicate stock number and field values.',409)
@@ -103,7 +103,7 @@ def create_contact():
 @jwt_required()
 def list_expenses():
     rows=scoped_query(Expense).order_by(Expense.expense_date.desc()).limit(500).all()
-    return jsonify([{'id':x.id,'title':x.title,'category':x.category,'amount':float(x.amount),'expense_date':x.expense_date.isoformat(),'notes':x.notes} for x in rows])
+    return jsonify([{'id':x.id,'vehicle_id':x.vehicle_id,'vehicle':(f'{x.vehicle.make} {x.vehicle.model}' if x.vehicle_id and x.vehicle else None),'title':x.title,'category':x.category,'amount':float(x.amount),'expense_date':x.expense_date.isoformat(),'notes':x.notes} for x in rows])
 
 @api.post('/expenses')
 @jwt_required()
@@ -113,7 +113,12 @@ def create_expense():
     try: amount=float(d.get('amount',0)); day=date.fromisoformat(d.get('expense_date'))
     except (TypeError,ValueError): return error('Valid amount and expense_date (YYYY-MM-DD) are required.')
     if amount<=0 or not d.get('title') or not d.get('category'): return error('Title, category and positive amount are required.')
-    x=Expense(showroom_id=current_user().showroom_id,title=d['title'],category=d['category'],amount=amount,expense_date=day,notes=d.get('notes'))
+    vehicle=None
+    if d.get('vehicle_id'):
+        try: vehicle=scoped_query(Vehicle).filter_by(id=int(d['vehicle_id'])).first()
+        except (TypeError,ValueError): vehicle=None
+        if not vehicle: return error('Selected vehicle was not found in this showroom.',404)
+    x=Expense(showroom_id=current_user().showroom_id,vehicle_id=vehicle.id if vehicle else None,title=d['title'],category=d['category'],amount=amount,expense_date=day,notes=d.get('notes'))
     db.session.add(x); db.session.commit(); return jsonify({'id':x.id}),201
 
 @api.get('/dashboard')
