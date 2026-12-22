@@ -65,3 +65,46 @@ class Expense(TimestampMixin, db.Model):
     amount = db.Column(db.Numeric(14,2), nullable=False)
     expense_date = db.Column(db.Date, nullable=False)
     notes = db.Column(db.Text)
+
+
+class Purchase(TimestampMixin, db.Model):
+    __tablename__ = 'purchases'
+    id = db.Column(db.Integer, primary_key=True)
+    showroom_id = db.Column(db.Integer, db.ForeignKey('showrooms.id'), nullable=False, index=True)
+    vehicle_description = db.Column(db.String(220), nullable=False)
+    supplier_name = db.Column(db.String(160))
+    amount = db.Column(db.Numeric(14,2), nullable=False)
+    purchase_date = db.Column(db.Date, nullable=False)
+    payment_status = db.Column(db.String(20), nullable=False, default='paid')
+    notes = db.Column(db.Text)
+
+class Sale(TimestampMixin, db.Model):
+    __tablename__ = 'sales'
+    id = db.Column(db.Integer, primary_key=True)
+    showroom_id = db.Column(db.Integer, db.ForeignKey('showrooms.id'), nullable=False, index=True)
+    vehicle_id = db.Column(db.Integer, db.ForeignKey('vehicles.id'), nullable=True)
+    vehicle_description = db.Column(db.String(220), nullable=False)
+    customer_name = db.Column(db.String(160), nullable=False)
+    amount = db.Column(db.Numeric(14,2), nullable=False)
+    sale_date = db.Column(db.Date, nullable=False)
+    payment_status = db.Column(db.String(20), nullable=False, default='paid')
+    notes = db.Column(db.Text)
+
+class DiaryEntry(TimestampMixin, db.Model):
+    __tablename__ = 'diary_entries'
+    id = db.Column(db.Integer, primary_key=True)
+    showroom_id = db.Column(db.Integer, db.ForeignKey('showrooms.id'), nullable=False, index=True)
+    entry_date = db.Column(db.Date, nullable=False)
+    title = db.Column(db.String(180), nullable=False)
+    details = db.Column(db.Text, nullable=False)
+    category = db.Column(db.String(60), default='General')
+
+class AccountEntry(TimestampMixin, db.Model):
+    __tablename__ = 'account_entries'
+    id = db.Column(db.Integer, primary_key=True)
+    showroom_id = db.Column(db.Integer, db.ForeignKey('showrooms.id'), nullable=False, index=True)
+    entry_date = db.Column(db.Date, nullable=False)
+    description = db.Column(db.String(200), nullable=False)
+    entry_type = db.Column(db.String(10), nullable=False)  # debit or credit
+    amount = db.Column(db.Numeric(14,2), nullable=False)
+    reference = db.Column(db.String(80))
