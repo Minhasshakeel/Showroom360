@@ -35,6 +35,7 @@ class Vehicle(TimestampMixin, db.Model):
     make = db.Column(db.String(80), nullable=False)
     model = db.Column(db.String(100), nullable=False)
     year = db.Column(db.Integer)
+    vehicle_condition = db.Column(db.String(10), nullable=False, default='used')
     variant = db.Column(db.String(100))
     registration_number = db.Column(db.String(40))
     color = db.Column(db.String(50))
@@ -60,6 +61,7 @@ class Expense(TimestampMixin, db.Model):
     __tablename__ = 'expenses'
     id = db.Column(db.Integer, primary_key=True)
     showroom_id = db.Column(db.Integer, db.ForeignKey('showrooms.id'), nullable=False, index=True)
+    vehicle_id = db.Column(db.Integer, db.ForeignKey('vehicles.id'), nullable=True, index=True)
     title = db.Column(db.String(160), nullable=False)
     category = db.Column(db.String(80), nullable=False)
     amount = db.Column(db.Numeric(14,2), nullable=False)
