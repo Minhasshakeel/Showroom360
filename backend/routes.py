@@ -103,7 +103,7 @@ def create_contact():
 @jwt_required()
 def list_expenses():
     rows=scoped_query(Expense).order_by(Expense.expense_date.desc()).limit(500).all()
-    return jsonify([{'id':x.id,'vehicle_id':x.vehicle_id,'vehicle':(f'{x.vehicle.make} {x.vehicle.model}' if x.vehicle_id and x.vehicle else None),'title':x.title,'category':x.category,'amount':float(x.amount),'expense_date':x.expense_date.isoformat(),'notes':x.notes} for x in rows])
+    return jsonify([{'id':x.id,'vehicle_id':x.vehicle_id,'vehicle':(f'{x.vehicle.make} {x.vehicle.model}' if x.vehicle_id and x.vehicle else None),'title':x.title,'category':x.category,'paid_to':x.paid_to,'amount':float(x.amount),'expense_date':x.expense_date.isoformat(),'notes':x.notes} for x in rows])
 
 @api.post('/expenses')
 @jwt_required()
@@ -118,7 +118,7 @@ def create_expense():
         try: vehicle=scoped_query(Vehicle).filter_by(id=int(d['vehicle_id'])).first()
         except (TypeError,ValueError): vehicle=None
         if not vehicle: return error('Selected vehicle was not found in this showroom.',404)
-    x=Expense(showroom_id=current_user().showroom_id,vehicle_id=vehicle.id if vehicle else None,title=d['title'],category=d['category'],amount=amount,expense_date=day,notes=d.get('notes'))
+    x=Expense(showroom_id=current_user().showroom_id,vehicle_id=vehicle.id if vehicle else None,title=d['title'],category=d['category'],paid_to=d.get('paid_to'),amount=amount,expense_date=day,notes=d.get('notes'))
     db.session.add(x); db.session.commit(); return jsonify({'id':x.id}),201
 
 @api.get('/dashboard')
