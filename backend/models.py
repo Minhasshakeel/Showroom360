@@ -64,6 +64,7 @@ class Expense(TimestampMixin, db.Model):
     vehicle_id = db.Column(db.Integer, db.ForeignKey('vehicles.id'), nullable=True, index=True)
     title = db.Column(db.String(160), nullable=False)
     category = db.Column(db.String(80), nullable=False)
+    paid_to = db.Column(db.String(160))
     amount = db.Column(db.Numeric(14,2), nullable=False)
     expense_date = db.Column(db.Date, nullable=False)
     notes = db.Column(db.Text)
