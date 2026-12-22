@@ -3,7 +3,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from sqlalchemy import or_
 from .extensions import db
-from .models import User, Showroom, Vehicle, Contact, Expense
+from .models import User, Showroom, Vehicle, Contact, Expense, Purchase, Sale, DiaryEntry, AccountEntry
 
 api = Blueprint('api', __name__)
 
@@ -121,3 +121,95 @@ def create_expense():
 def dashboard():
     q=scoped_query(Vehicle)
     return jsonify({'total_vehicles':q.count(),'available_vehicles':q.filter_by(status='available').count(),'sold_vehicles':q.filter_by(status='sold').count(),'total_inventory_value':float(db.session.query(db.func.coalesce(db.func.sum(Vehicle.asking_price),0)).filter_by(showroom_id=current_user().showroom_id).scalar() or 0),'customers':scoped_query(Contact).filter_by(contact_type='customer').count(),'suppliers':scoped_query(Contact).filter_by(contact_type='supplier').count(),'expenses_total':float(db.session.query(db.func.coalesce(db.func.sum(Expense.amount),0)).filter_by(showroom_id=current_user().showroom_id).scalar() or 0)})
+
+
+def parse_day(value):
+    from datetime import date
+    return date.fromisoformat(value) if value else date.today()
+
+@api.get('/purchases')
+@jwt_required()
+def list_purchases():
+    rows=scoped_query(Purchase).order_by(Purchase.purchase_date.desc()).limit(500).all()
+    return jsonify([{'id':x.id,'vehicle_description':x.vehicle_description,'supplier_name':x.supplier_name,'amount':float(x.amount),'purchase_date':x.purchase_date.isoformat(),'payment_status':x.payment_status,'notes':x.notes} for x in rows])
+
+@api.post('/purchases')
+@jwt_required()
+def create_purchase():
+    d=request.get_json(silent=True) or {}
+    try: amount=float(d.get('amount',0)); day=parse_day(d.get('purchase_date'))
+    except (TypeError,ValueError): return error('Valid purchase amount and date are required.')
+    if amount<=0 or not d.get('vehicle_description'): return error('Vehicle description and positive amount are required.')
+    x=Purchase(showroom_id=current_user().showroom_id,vehicle_description=d['vehicle_description'],supplier_name=d.get('supplier_name'),amount=amount,purchase_date=day,payment_status=d.get('payment_status','paid'),notes=d.get('notes'))
+    db.session.add(x); db.session.commit()
+    return jsonify({'id':x.id}),201
+
+@api.get('/sales')
+@jwt_required()
+def list_sales():
+    rows=scoped_query(Sale).order_by(Sale.sale_date.desc()).limit(500).all()
+    return jsonify([{'id':x.id,'vehicle_id':x.vehicle_id,'vehicle_description':x.vehicle_description,'customer_name':x.customer_name,'amount':float(x.amount),'sale_date':x.sale_date.isoformat(),'payment_status':x.payment_status,'notes':x.notes} for x in rows])
+
+@api.post('/sales')
+@jwt_required()
+def create_sale():
+    d=request.get_json(silent=True) or {}
+    try: amount=float(d.get('amount',0)); day=parse_day(d.get('sale_date'))
+    except (TypeError,ValueError): return error('Valid sale amount and date are required.')
+    if amount<=0 or not d.get('vehicle_description') or not d.get('customer_name'): return error('Vehicle, customer and positive sale amount are required.')
+    vehicle=None
+    if d.get('vehicle_id'):
+        vehicle=scoped_query(Vehicle).filter_by(id=int(d['vehicle_id'])).first()
+        if not vehicle: return error('Selected vehicle was not found in this showroom.',404)
+        if vehicle.status=='sold': return error('This vehicle is already marked as sold.',409)
+    x=Sale(showroom_id=current_user().showroom_id,vehicle_id=vehicle.id if vehicle else None,vehicle_description=d['vehicle_description'],customer_name=d['customer_name'],amount=amount,sale_date=day,payment_status=d.get('payment_status','paid'),notes=d.get('notes'))
+    db.session.add(x)
+    if vehicle: vehicle.status='sold'
+    db.session.commit()
+    return jsonify({'id':x.id}),201
+
+@api.get('/diary')
+@jwt_required()
+def list_diary():
+    rows=scoped_query(DiaryEntry).order_by(DiaryEntry.entry_date.desc(),DiaryEntry.id.desc()).limit(500).all()
+    return jsonify([{'id':x.id,'entry_date':x.entry_date.isoformat(),'title':x.title,'details':x.details,'category':x.category} for x in rows])
+
+@api.post('/diary')
+@jwt_required()
+def create_diary():
+    d=request.get_json(silent=True) or {}
+    try: day=parse_day(d.get('entry_date'))
+    except ValueError: return error('Invalid diary date.')
+    if not d.get('title') or not d.get('details'): return error('Title and details are required.')
+    x=DiaryEntry(showroom_id=current_user().showroom_id,entry_date=day,title=d['title'],details=d['details'],category=d.get('category','General'))
+    db.session.add(x); db.session.commit()
+    return jsonify({'id':x.id}),201
+
+@api.get('/accounts')
+@jwt_required()
+def list_accounts():
+    rows=scoped_query(AccountEntry).order_by(AccountEntry.entry_date.desc(),AccountEntry.id.desc()).limit(500).all()
+    return jsonify([{'id':x.id,'entry_date':x.entry_date.isoformat(),'description':x.description,'entry_type':x.entry_type,'amount':float(x.amount),'reference':x.reference} for x in rows])
+
+@api.post('/accounts')
+@jwt_required()
+def create_account_entry():
+    d=request.get_json(silent=True) or {}
+    try: amount=float(d.get('amount',0)); day=parse_day(d.get('entry_date'))
+    except (TypeError,ValueError): return error('Valid account amount and date are required.')
+    kind=d.get('entry_type')
+    if amount<=0 or not d.get('description') or kind not in ['debit','credit']: return error('Description, debit/credit type and positive amount are required.')
+    x=AccountEntry(showroom_id=current_user().showroom_id,entry_date=day,description=d['description'],entry_type=kind,amount=amount,reference=d.get('reference'))
+    db.session.add(x); db.session.commit()
+    return jsonify({'id':x.id}),201
+
+@api.get('/reports')
+@jwt_required()
+def reports():
+    sid=current_user().showroom_id
+    total_sales=db.session.query(db.func.coalesce(db.func.sum(Sale.amount),0)).filter_by(showroom_id=sid).scalar() or 0
+    total_purchases=db.session.query(db.func.coalesce(db.func.sum(Purchase.amount),0)).filter_by(showroom_id=sid).scalar() or 0
+    total_expenses=db.session.query(db.func.coalesce(db.func.sum(Expense.amount),0)).filter_by(showroom_id=sid).scalar() or 0
+    debit=db.session.query(db.func.coalesce(db.func.sum(AccountEntry.amount),0)).filter_by(showroom_id=sid,entry_type='debit').scalar() or 0
+    credit=db.session.query(db.func.coalesce(db.func.sum(AccountEntry.amount),0)).filter_by(showroom_id=sid,entry_type='credit').scalar() or 0
+    return jsonify({'total_sales':float(total_sales),'total_purchases':float(total_purchases),'total_expenses':float(total_expenses),'gross_trade_difference':float(total_sales-total_purchases),'net_after_expenses':float(total_sales-total_purchases-total_expenses),'account_debit':float(debit),'account_credit':float(credit),'account_net_credit':float(credit-debit),'sales_count':scoped_query(Sale).count(),'purchase_count':scoped_query(Purchase).count(),'diary_count':scoped_query(DiaryEntry).count()})
